@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SSE Control Plane — Wikipedia Live Edits</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="app-body">
+<div id="mobile-backdrop" class="mobile-backdrop hidden"></div>
+
+<div class="app-shell">
+    <!-- Collapsible Left Sidebar -->
+    <aside id="sidebar" class="sidebar">
+        <button id="sidebar-toggle" class="sidebar-brand" title="Toggle sidebar">
+            <span class="brand-tile">
+                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 11a9 9 0 0 1 9 9"></path>
+                    <path d="M4 4a16 16 0 0 1 16 16"></path>
+                    <circle cx="5" cy="19" r="1"></circle>
+                </svg>
+            </span>
+            <span class="sidebar-text brand-meta">
+                <span class="brand-name">SSE Control</span>
+                <span class="brand-sub">Java 25 · Boot 4.2.0</span>
+            </span>
+        </button>
+
+        <nav class="sidebar-nav">
+            <div class="sidebar-section-label sidebar-text">Workspace</div>
+            <button class="nav-item active" data-tab="live">
+                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                </svg>
+                <span class="sidebar-text">Live Stream</span>
+            </button>
+            <button class="nav-item" data-tab="logs">
+                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="4 17 10 11 4 5"></polyline>
+                    <line x1="12" y1="19" x2="20" y2="19"></line>
+                </svg>
+                <span class="sidebar-text">Lifecycle &amp; AOP Logs</span>
+                <span id="log-count-badge" class="micro-badge neutral sidebar-text">0</span>
+            </button>
+            <button class="nav-item" data-tab="config">
+                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                </svg>
+                <span class="sidebar-text">SDK Config</span>
+            </button>
+
+            <div class="sidebar-section-label sidebar-text" style="margin-top: 1rem;">Stream Parameters</div>
+            <div class="sidebar-controls sidebar-text">
+                <label class="field-label">
+                    Execution Mode
+                    <select id="exec-mode" class="select">
+                        <option value="sync" selected>Sync (Default)</option>
+                        <option value="async">Async (SseFuture)</option>
+                    </select>
+                </label>
+                <label class="field-label">
+                    Delivery Mode
+                    <select id="delivery-mode" class="select">
+                        <option value="buffered" selected>BUFFERED (256)</option>
+                        <option value="strict">STRICT (1)</option>
+                    </select>
+                </label>
+                <label class="field-label">
+                    Wikimedia Feed
+                    <select id="wiki-select" class="select">
+                        <option value="enwiki" selected>enwiki</option>
+                        <option value="wikidatawiki">wikidatawiki</option>
+                        <option value="commonswiki">commonswiki</option>
+                        <option value="dewiki">dewiki</option>
+                        <option value="frwiki">frwiki</option>
+                        <option value="eswiki">eswiki</option>
+                    </select>
+                </label>
+                <label class="checkbox-row">
+                    <input id="auto-start-toggle" type="checkbox" checked>
+                    <span>Auto-start async stream</span>
+                </label>
+            </div>
+        </nav>
+
+        <div class="sidebar-footer">
+            <span id="status-dot" class="status-dot idle"></span>
+            <span class="sidebar-text mono" id="sidebar-stream-id">no active stream</span>
+        </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="main-column">
+        <!-- Sticky Top Bar -->
+        <header class="topbar">
+            <div class="topbar-left">
+                <button id="mobile-menu-btn" class="btn btn-ghost btn-icon-sm mobile-only" aria-label="Open menu">
+                    <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="3" y1="6" x2="21" y2="6"></line>
+                        <line x1="3" y1="12" x2="21" y2="12"></line>
+                        <line x1="3" y1="18" x2="21" y2="18"></line>
+                    </svg>
+                </button>
+                <span class="topbar-logo">S</span>
+                <span class="topbar-title">Wikipedia Live Edits</span>
+                <span id="top-state-pill" class="badge badge-secondary">IDLE</span>
+            </div>
+            <div class="topbar-right">
+                <button id="simulate-btn" class="btn btn-outline btn-sm" title="Preview all UI features offline">
+                    Simulate Feed
+                </button>
+                <span class="divider"></span>
+                <button id="theme-toggle" class="btn btn-ghost btn-icon-sm" aria-label="Toggle theme" title="Toggle light/dark mode">
+                    <svg id="icon-moon" class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                    </svg>
+                    <svg id="icon-sun" class="icon-sm hidden sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="5"></circle>
+                        <line x1="12" y1="1" x2="12" y2="3"></line>
+                        <line x1="12" y1="21" x2="12" y2="23"></line>
+                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                        <line x1="1" y1="12" x2="3" y2="12"></line>
+                        <line x1="21" y1="12" x2="23" y2="12"></line>
+                        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Scrollable Content -->
+        <main class="main-scroll">
+            <div class="content-wrap">
+                <!-- Page Header -->
+                <div class="page-header">
+                    <div>
+                        <h1>Server-Sent Events Stream Inspector</h1>
+                        <p class="page-subtitle">Virtual-thread Sync &amp; Async streaming with backpressure, heartbeats, pause/resume, and AOP logging.</p>
+                    </div>
+                    <div class="action-group">
+                        <button id="btn-connect" class="btn btn-default btn-sm">Connect</button>
+                        <button id="btn-start" class="btn btn-outline btn-sm" disabled>Start</button>
+                        <button id="btn-pause" class="btn btn-outline btn-sm" disabled>Pause</button>
+                        <button id="btn-resume" class="btn btn-outline btn-sm" disabled>Resume</button>
+                        <button id="btn-end" class="btn btn-destructive btn-sm" disabled>End</button>
+                        <button id="btn-clear" class="btn btn-ghost btn-sm">Clear</button>
+                    </div>
+                </div>
+
+                <!-- Feedback Banner -->
+                <div id="alert-banner" class="alert hidden"></div>
+
+                <!-- Tab: Live Stream -->
+                <section id="tab-live" class="tab-panel">
+                    <!-- KPI Row -->
+                    <div class="kpi-grid">
+                        <div class="card kpi-card">
+                            <div class="kpi-top">
+                                <span class="kpi-label">Stream State</span>
+                                <span class="icon-chip emerald">
+                                    <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <circle cx="12" cy="12" r="9"></circle>
+                                        <polyline points="9 12 11 14 15 10"></polyline>
+                                    </svg>
+                                </span>
+                            </div>
+                            <div class="kpi-mid">
+                                <span id="kpi-state" class="kpi-value">IDLE</span>
+                                <span id="kpi-active-badge" class="badge badge-secondary micro">0 active</span>
+                            </div>
+                            <div id="kpi-stream-id" class="kpi-caption mono">streamId: —</div>
+                        </div>
+
+                        <div class="card kpi-card">
+                            <div class="kpi-top">
+                                <span class="kpi-label">Events Received</span>
+                                <span class="icon-chip blue">
+                                    <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                        <polyline points="7 10 12 15 17 10"></polyline>
+                                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                                    </svg>
+                                </span>
+                            </div>
+                            <div class="kpi-mid">
+                                <span id="kpi-count" class="kpi-value">0</span>
+                                <span id="kpi-rate-badge" class="badge badge-info micro">0/s</span>
+                            </div>
+                            <div id="kpi-breakdown" class="kpi-caption">0 edits · 0 new · 0 bots</div>
+                        </div>
+
+                        <div class="card kpi-card">
+                            <div class="kpi-top">
+                                <span class="kpi-label">Delivery &amp; Queue</span>
+                                <span class="icon-chip purple">
+                                    <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <rect x="3" y="4" width="18" height="6" rx="1"></rect>
+                                        <rect x="3" y="14" width="18" height="6" rx="1"></rect>
+                                    </svg>
+                                </span>
+                            </div>
+                            <div class="kpi-mid">
+                                <span id="kpi-mode" class="kpi-value">SYNC</span>
+                                <span id="kpi-delivery-badge" class="badge badge-outline micro">BUFFERED</span>
+                            </div>
+                            <div id="kpi-queue" class="kpi-caption mono">queueCapacity: 256</div>
+                        </div>
+
+                        <div class="card kpi-card">
+                            <div class="kpi-top">
+                                <span class="kpi-label">Elapsed / Heartbeats</span>
+                                <span class="icon-chip amber">
+                                    <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <circle cx="12" cy="12" r="9"></circle>
+                                        <polyline points="12 7 12 12 15 15"></polyline>
+                                    </svg>
+                                </span>
+                            </div>
+                            <div class="kpi-mid">
+                                <span id="kpi-elapsed" class="kpi-value mono">00:00</span>
+                                <span id="kpi-hb-badge" class="badge badge-warning micro">0 hb</span>
+                            </div>
+                            <div class="kpi-caption">interval: 15s · virtual threads</div>
+                        </div>
+                    </div>
+
+                    <!-- Minimal Throughput Chart Card -->
+                    <div class="card">
+                        <div class="card-header-row">
+                            <div>
+                                <div class="card-title">Event Throughput</div>
+                                <div class="card-subtitle">Rolling 30-second window (events per second)</div>
+                            </div>
+                            <span id="chart-peak" class="badge badge-outline micro mono">peak 0/s</span>
+                        </div>
+                        <div class="chart-wrap">
+                            <svg id="throughput-chart" viewBox="0 0 600 100" preserveAspectRatio="none">
+                                <line x1="0" y1="25" x2="600" y2="25" class="chart-grid"></line>
+                                <line x1="0" y1="50" x2="600" y2="50" class="chart-grid"></line>
+                                <line x1="0" y1="75" x2="600" y2="75" class="chart-grid"></line>
+                                <path id="chart-area" class="chart-area" d="M0,100 L600,100 Z"></path>
+                                <path id="chart-line" class="chart-line" d="M0,100 L600,100"></path>
+                            </svg>
+                        </div>
+                    </div>
+
+                    <!-- Search & Filter Toolbar -->
+                    <div class="card toolbar-card">
+                        <div class="search-wrap">
+                            <svg class="icon-sm search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="11" cy="11" r="8"></circle>
+                                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                            </svg>
+                            <input id="search-input" type="text" class="input pl-9" placeholder="Filter by title, user, or comment...">
+                        </div>
+                        <div class="filter-tabs" role="tablist">
+                            <button class="filter-tab active" data-filter="all">All</button>
+                            <button class="filter-tab" data-filter="edit">Edit</button>
+                            <button class="filter-tab" data-filter="new">New</button>
+                            <button class="filter-tab" data-filter="bot">Bot</button>
+                            <button class="filter-tab" data-filter="human">Human</button>
+                        </div>
+                    </div>
+
+                    <!-- Dense Data Table -->
+                    <div class="card table-card">
+                        <div class="table-scroll">
+                            <table class="data-table">
+                                <thead>
+                                <tr>
+                                    <th>Type</th>
+                                    <th>Page Title</th>
+                                    <th>Wiki</th>
+                                    <th>User</th>
+                                    <th>Delta</th>
+                                    <th>Comment</th>
+                                    <th>Time</th>
+                                </tr>
+                                </thead>
+                                <tbody id="events-tbody">
+                                <tr>
+                                    <td colspan="7" class="empty-cell">No events yet. Click <strong>Connect</strong> for live Wikimedia edits or <strong>Simulate Feed</strong> to preview locally.</td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="table-footer">
+                            <span id="table-summary">Showing 0 of 0 events</span>
+                            <span class="mono">Click any row to inspect payload</span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Tab: Logs -->
+                <section id="tab-logs" class="tab-panel hidden">
+                    <div class="card">
+                        <div class="card-header-row border-b">
+                            <div>
+                                <div class="card-title">Lifecycle &amp; AOP Event Log</div>
+                                <div class="card-subtitle">Mirrors server-side <code class="mono">@StreamLog</code> and <code class="mono">SseEngine</code> transitions</div>
+                            </div>
+                            <button id="btn-clear-logs" class="btn btn-ghost btn-xs">Clear Logs</button>
+                        </div>
+                        <div id="log-list" class="log-list">
+                            <div class="empty-cell">No lifecycle events recorded yet.</div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Tab: Config -->
+                <section id="tab-config" class="tab-panel hidden">
+                    <div class="card">
+                        <div class="card-header-row border-b">
+                            <div>
+                                <div class="card-title">Active SDK Configuration</div>
+                                <div class="card-subtitle">Loaded from <code class="mono">GET /api/streams/active</code></div>
+                            </div>
+                            <button id="btn-refresh-config" class="btn btn-outline btn-xs">Refresh</button>
+                        </div>
+                        <div id="config-kv-list" class="kv-grid"></div>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+</div>
+
+<!-- Event Detail Modal -->
+<div id="detail-modal" class="modal-overlay hidden">
+    <div class="modal-surface">
+        <div class="modal-header">
+            <div>
+                <h2 id="modal-title" class="modal-title">Event Details</h2>
+                <p id="modal-sub" class="modal-desc mono"></p>
+            </div>
+            <button id="modal-close" class="btn btn-ghost btn-icon-xs" aria-label="Close modal">✕</button>
+        </div>
+        <div id="modal-body" class="modal-body"></div>
+    </div>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>

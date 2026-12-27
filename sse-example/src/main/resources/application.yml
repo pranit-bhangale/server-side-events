@@ -1,0 +1,33 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: sse-wikipedia-example
+  threads:
+    virtual:
+      enabled: true
+
+sse:
+  enabled: true
+  async-enabled: true
+  max-connection: 100
+  queue-capacity: 256
+  heartbeat-interval: 15s
+  max-duration: 30m
+  default-mode: buffered
+  events:
+    done-name: done
+    error-name: stream-error
+    error-message: stream failed
+    heartbeat-comment: hb
+  logging:
+    enabled: true
+    items: true
+    log-errors: true
+    logger-name: sse.stream
+
+logging:
+  level:
+    sse.stream: INFO
+    org.github.sse: INFO
