@@ -1,6 +1,6 @@
 package org.github.sse.core.engine;
 
-import org.github.sse.core.api.SseState;
+import org.github.sse.core.api.StreamingState;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Objects;
@@ -8,15 +8,22 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Thread-safe registry of active {@link SseEngine.Session} instances keyed by stream ID.
+ * Thread-safe registry of active {@link StreamingSession} instances keyed by stream ID.
+ *
+ * <p>Rejects duplicate active stream IDs and uses conditional 2-arg removal so a closing session
+ * can never accidentally evict a newer session reusing the same ID.
  */
 public final class StreamRegistry {
 
-    private final ConcurrentHashMap<String, SseEngine.Session<?, ?>> sessions = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, StreamingSession<?, ?>> sessions = new ConcurrentHashMap<>();
 
-    public void register(SseEngine.Session<?, ?> session) {
+    public void register(StreamingSession<?, ?> session) {
         Objects.requireNonNull(session, "session must not be null");
-        sessions.put(session.streamId(), session);
+        String id = session.streamId();
+        StreamingSession<?, ?> existing = sessions.putIfAbsent(id, session);
+        if (existing != null) {
+            throw new IllegalStateException("Active SSE stream already registered for streamId=" + id);
+        }
     }
 
     public void remove(String streamId) {
@@ -24,7 +31,13 @@ public final class StreamRegistry {
         sessions.remove(streamId);
     }
 
-    public @Nullable SseEngine.Session<?, ?> find(String streamId) {
+    public boolean remove(String streamId, StreamingSession<?, ?> session) {
+        Objects.requireNonNull(streamId, "streamId must not be null");
+        Objects.requireNonNull(session, "session must not be null");
+        return sessions.remove(streamId, session);
+    }
+
+    public @Nullable StreamingSession<?, ?> find(String streamId) {
         Objects.requireNonNull(streamId, "streamId must not be null");
         return sessions.get(streamId);
     }
@@ -44,7 +57,7 @@ public final class StreamRegistry {
         return session != null && session.end();
     }
 
-    public Optional<SseState> state(String streamId) {
+    public Optional<StreamingState> state(String streamId) {
         var session = find(streamId);
         return session != null ? Optional.of(session.state()) : Optional.empty();
     }
