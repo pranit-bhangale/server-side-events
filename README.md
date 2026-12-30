@@ -417,4 +417,4 @@ emitter.onTimeout(() -> {
 
 See the standalone companion repository for an end-to-end Spring Boot demo covering sync/async endpoints, `STRICT` vs `BUFFERED` streaming, live `pause()` / `resume()` / `end()` controls, and client consumption:
 
-> **[server-side-events-example](https://github.com/pranit-bhangale/<example-repo>)**
+> **[server-side-events-example](https://github.com/pranit-bhangale/wikimedia-streaming)**
