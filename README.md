@@ -1,28 +1,51 @@
 # Server-Sent Events (SSE) SDK
 
-A reusable, production-safe **Java 25** and **Spring Boot 4.2.0** multi-module Server-Sent Events (SSE) SDK built on **virtual threads**, **single-lock backpressure channels**, **explicit delivery modes**, **JSpecify `@NullMarked` null-safety**, and **zero Lombok dependencies**.
+A reusable, production-safe **Java 25** and **Spring Boot 4.2.0** multi-module Server-Sent Events (SSE) SDK for streaming real-time data with **virtual threads**, **explicit backpressure**, **zero-loss pause/resume**, and **predictable lifecycle control**.
+
+![Java 25](https://img.shields.io/badge/Java-25-orange)
+![Spring Boot 4.2.0](https://img.shields.io/badge/Spring%20Boot-4.2.0-brightgreen)
+![Null Safety](https://img.shields.io/badge/Null--Safety-JSpecify%20%40NullMarked-blue)
+![Lombok](https://img.shields.io/badge/Lombok-Zero-lightgrey)
+
+[Why This SDK](#why-this-sdk--how-it-is-built) · [Features](#key-features) · [Modules](#module-architecture--responsibilities) · [Quick Start](#quick-start--fluent-api) · [Thread Pipeline](#virtual-thread-pipeline-architecture) · [Lifecycle](#lifecycle-mechanism-start-pause-resume-end-closed) · [Configuration](#complete-yaml-configuration-reference) · [Example App](#example-application)
 
 ---
 
 ## Table of Contents
 
-1. [Overview & Key Features](#overview--key-features)
-2. [Module Architecture & Responsibilities](#module-architecture--responsibilities)
-3. [Quick Start & Fluent API](#quick-start--fluent-api)
-4. [Delivery Modes (`STRICT` vs `BUFFERED`)](#delivery-modes-strict-vs-buffered)
-5. [Virtual-Thread Pipeline Architecture](#virtual-thread-pipeline-architecture)
-6. [Lifecycle Mechanism (`start`, `pause`, `resume`, `end`, `CLOSED`)](#lifecycle-mechanism-start-pause-resume-end-closed)
-7. [Memory, Resource-Leak & Concurrency Guarantees](#memory-resource-leak--concurrency-guarantees)
-8. [Design Patterns & SOLID Principles](#design-patterns--solid-principles)
+1. [Why This SDK & How It Is Built](#why-this-sdk--how-it-is-built)
+2. [Key Features](#key-features)
+3. [Module Architecture & Responsibilities](#module-architecture--responsibilities)
+4. [Quick Start & Fluent API](#quick-start--fluent-api)
+5. [Delivery Modes (`STRICT` vs `BUFFERED`)](#delivery-modes-strict-vs-buffered)
+6. [Virtual-Thread Pipeline Architecture](#virtual-thread-pipeline-architecture)
+7. [Lifecycle Mechanism (`start`, `pause`, `resume`, `end`, `CLOSED`)](#lifecycle-mechanism-start-pause-resume-end-closed)
+8. [Memory, Resource-Leak & Concurrency Guarantees](#memory-resource-leak--concurrency-guarantees)
 9. [Complete YAML Configuration Reference](#complete-yaml-configuration-reference)
 10. [Spring MVC Integration](#spring-mvc-integration)
 11. [Opt-in AOP Logging (`sse-logging`)](#opt-in-aop-logging-sse-logging)
 12. [Graceful Shutdown & Core-Level Timeouts](#graceful-shutdown--core-level-timeouts)
-13. [Build & Testing](#build--testing)
+13. [Example Application](#example-application)
 
 ---
 
-## Overview & Key Features
+## Why This SDK & How It Is Built
+
+**Why this SDK exists:**
+* Raw `SseEmitter` setups mix upstream reading, buffering, socket writes, timeouts, and cleanup into fragile controller loops.
+* This SDK turns SSE streaming into a **reusable, bounded, lifecycle-aware pipeline** where callers only supply a `Source`, a `mapper`, and a `StreamOutput`.
+
+**How it is built:**
+* **Framework-free Java 25 core (`sse-core`):** Zero Spring, servlet, Lombok, or logging dependencies — usable in both Spring Boot and plain Java services.
+* **Virtual-thread-per-stage execution:** Every session runs on two lightweight virtual threads (`sse-producer-<id>` and `sse-writer-<id>`) so slow clients never stall upstream reads in an uncontrolled way.
+* **Single-lock sealed channel:** Producer and writer communicate through a single-`ReentrantLock` `DeliveryChannel<E>` carrying sealed `StreamItem<E>` messages (`Data`, `Done`, `Failed`, `Stop`) — no split-lock races, no unchecked casts.
+* **Core-enforced safety:** Admission limits, `maxDuration`, and `maxPauseDuration` run directly inside the engine with zero extra timer threads.
+* **Null-safe & modern API:** JSpecify `@NullMarked` throughout, fluent Java 25 builders, and `ScopedValue`-based logging context.
+* **Centralized Spring Boot 4.2.0 auto-configuration:** All `@ConfigurationProperties` and auto-configurations live solely in `sse-autoconfigure`.
+
+---
+
+## Key Features
 
 * **Explicit, Fluent API (No Hidden Default Mode):** Callers choose `Delivery.STRICT` or `Delivery.BUFFERED` explicitly:
   ```java
@@ -37,6 +60,7 @@ A reusable, production-safe **Java 25** and **Spring Boot 4.2.0** multi-module S
 * **Separate `strict` & `buffered` Configuration:** `STRICT` enforces `queue-capacity == 1` (fails fast on any other value); `BUFFERED` defaults to `256`.
 * **Centralized Auto-Configuration:** All Spring Boot auto-configurations and `@ConfigurationProperties` live solely in `sse-autoconfigure`.
 * **Opt-In Spring Boot 4.2.0 AOP Logging:** Disabled by default (`sse.logging.enabled=false`); uses Java 25 `ScopedValue` and `CompositeStreamListener` with zero overhead when off.
+* **Graceful Spring Shutdown:** Drains active sessions cleanly via `SmartLifecycle` before server exit.
 
 ---
 
@@ -52,7 +76,7 @@ server-side-events/
 
 | Module | Dependencies | Responsibilities |
 | --- | --- | --- |
-| **`sse-core`** | `stream-source`, `jspecify` (no Spring, no Lombok, no logging) | • Public fluent API (`Streamer`, `StreamRequest`, `StreamResult`, `StreamingFuture`, `StreamingState`, `Delivery`, `Outcome`)<br>• Single-lock channels & Abstract Factory (`StreamItem`, `DeliveryChannel`, `BufferedDeliveryChannel`, `StrictDeliveryChannel`, `StreamingChannelFactory`, `StrictChannelFactory`, `BufferedChannelFactory`, `DeliveryFactoryProvider`)<br>• Engine & lifecycle (`StreamingEngine`, `StreamingSession`, `SessionStateMachine`, `StreamAdmissionControl`, `ModeParameter`, `DefaultStreamer`, `StreamRegistry`, `StreamOutput`, `StreamListener`, `CompositeStreamListener`)<br>• Source adapters (`StreamSources`: `lines`, `of(Stream)`, `of(Iterator)`) |
+| **`sse-core`** | `stream-source`, `jspecify` (no Spring, no Lombok, no logging) | • Public fluent API (`Streamer`, `StreamRequest`, `StreamResult`, `StreamingFuture`, `StreamingState`, `Delivery`, `Outcome`)<br>• Single-lock channels & factories (`StreamItem`, `DeliveryChannel`, `BufferedDeliveryChannel`, `StrictDeliveryChannel`, `StreamingChannelFactory`, `StrictChannelFactory`, `BufferedChannelFactory`, `DeliveryFactoryProvider`)<br>• Engine & lifecycle (`StreamingEngine`, `StreamingSession`, `SessionStateMachine`, `StreamAdmissionControl`, `ModeParameter`, `DefaultStreamer`, `StreamRegistry`, `StreamOutput`, `StreamListener`, `CompositeStreamListener`)<br>• Source adapters (`StreamSources`: `lines`, `of(Stream)`, `of(Iterator)`) |
 | **`sse-logging`** | `sse-core`, `spring-boot-starter-aspectj`, `slf4j-api` | • `@Streaming` annotation<br>• `StreamLogContext` (`ScopedValue`-based virtual-thread-safe metadata carrier)<br>• `StreamingAspect` (intercepts fluent `streamSync(mode)` / `streamAsync(mode)` stages and direct 2-arg calls)<br>• Contains **no** auto-configuration and **no** `@ConfigurationProperties` |
 | **`sse-autoconfigure`** | `sse-core`, `spring-boot-autoconfigure`, optional `sse-logging`, optional `spring-boot-starter-webmvc`, optional `spring-boot-starter-aspectj` | • Single home for all Spring Boot auto-configurations (`AutoConfiguration.imports`)<br>• `StreamingAutoConfiguration` & `StreamingProperties` (`sse.*`)<br>• `LoggingAutoConfiguration` & `StreamingLoggingProperties` (`sse.logging.*`)<br>• `StreamingLifecycleManager` (`SmartLifecycle` with `shutdown()` + `awaitTermination()`)<br>• Spring MVC helpers (`EmitterOutput`, `StreamingMvcSupport`) |
 | **`sse-spring-boot-starter`** | `sse-core`, `sse-autoconfigure`, `sse-logging` | Convenience Maven starter dependency for Spring Boot applications |
@@ -79,6 +103,18 @@ flowchart LR
     <artifactId>sse-spring-boot-starter</artifactId>
     <version>0.1.0-SNAPSHOT</version>
 </dependency>
+```
+
+### Fluent API Flow
+
+```mermaid
+flowchart LR
+    Call["streamer"] --> Sync["streamSync(Delivery)"]
+    Call --> Async["streamAsync(Delivery)"]
+    Sync --> Req1[".stream(request)"]
+    Async --> Req2[".stream(request)"]
+    Req1 --> Res["StreamResult\n(blocks caller)"]
+    Req2 --> Fut["StreamingFuture\n(start / pause / resume / end)"]
 ```
 
 ### Public API Contract (`Streamer`)
@@ -162,8 +198,6 @@ future.end();        // permanent stop -> STOPPED -> CLOSED
 | **Terminal Signals** | `Done` / `Failed` bypass data slot blocking | `Done` / `Failed` bypass capacity check so shutdown never deadlocks |
 | **Best Used For** | Low-memory lockstep streams, ordered control feeds, expensive upstream reads | Bursty producers, high-throughput feeds, tolerating transient client latency |
 
-Both channels are created via the **Abstract Factory** (`StreamingChannelFactory` → `StrictChannelFactory` / `BufferedChannelFactory`) selected by `DeliveryFactoryProvider`.
-
 ---
 
 ## Virtual-Thread Pipeline Architecture
@@ -181,34 +215,34 @@ flowchart LR
 ```
 
 ### Producer Thread (`sse-producer-<id>`)
-1. Opens `Source<T>` lazily inside `try-with-resources` (never opened if aborted/ended before `start()`).
-2. Waits in `stateMachine.awaitProducerActive()` (blocks when `PAUSED`).
-3. Acquires backpressure credit via `channel.awaitCredit()`.
-4. Re-checks `awaitProducerActive()`, then calls `source.receiveNext()`.
-5. Maps `T → E` via `mapper.apply(item)` (null rejected).
-6. Publishes `new StreamItem.Data<>(event)` to `DeliveryChannel`.
-7. Increments `produced` and invokes `listener.produced(seq)` **only after** `publish(...)` returns `true`.
-8. Publishes `StreamItem.Done` on clean exhaustion, or `StreamItem.Failed` on error.
-9. Always closes `Source<T>` and invokes `releaseThread()`.
+* Opens `Source<T>` lazily inside `try-with-resources` (never opened if aborted/ended before `start()`).
+* Waits in `stateMachine.awaitProducerActive()` (blocks when `PAUSED`).
+* Acquires backpressure credit via `channel.awaitCredit()`.
+* Re-checks `awaitProducerActive()`, then calls `source.receiveNext()`.
+* Maps `T → E` via `mapper.apply(item)` (null rejected).
+* Publishes `new StreamItem.Data<>(event)` to `DeliveryChannel`.
+* Increments `produced` and invokes `listener.produced(seq)` **only after** `publish(...)` returns `true`.
+* Publishes `StreamItem.Done` on clean exhaustion, or `StreamItem.Failed` on error.
+* Always closes `Source<T>` and invokes `releaseThread()`.
 
-### Writer Thread (`sse-writer-<id>`)
-1. Invokes `out.opened()`.
-2. Flushes any pending `PAUSED` / `RESUMED` state notifications (`out.stateChanged(...)`).
-3. Checks core-level `maxDuration` deadline (`remainingDurationNanos`).
-4. Calls `stateMachine.awaitWriter(stepWait, maxPauseDuration)`:
-   * Returns `STOP` if terminal.
-   * Returns `PAUSE_EXPIRED` if paused longer than `maxPauseDuration` → calls `end()`.
-   * Returns `HEARTBEAT` to emit keep-alive comment without dropping data.
-   * Returns `ACTIVE` to poll the channel.
-5. Polls `pending` first, then `channel.poll(stepWait)`.
-   * If woken by `channel.wakeup()` during `pause()`, skips heartbeat and loops immediately to flush `PAUSED` state frame.
-6. Pattern-matches the sealed `StreamItem<E>`:
-   * `Stop` → exit cleanly.
-   * `Data` / `Done` / `Failed` while paused → save to `pending` so exact order is preserved on resume.
-   * `Done` → mark `sourceFinished = true`, `outcome = COMPLETED`, call `out.done()`, exit.
-   * `Failed` → mark `sourceFinished = true`, `outcome = FAILED`, call `out.failed()`, exit.
-   * `Data` → call `out.data(event)`, increment `consumed`, invoke `listener.consumed(seq)`, call `channel.ack()`.
-7. In `finally`: marks `STOPPED`, stops channel (clears buffer), calls `closeOutputOnce()`, runs `invokeCancelOnce()` if `!sourceFinished`, and calls `releaseThread()`.
+### Consumer / Writer Thread (`sse-writer-<id>`)
+* Invokes `out.opened()`.
+* Flushes any pending `PAUSED` / `RESUMED` state notifications (`out.stateChanged(...)`).
+* Checks core-level `maxDuration` deadline (`remainingDurationNanos`).
+* Calls `stateMachine.awaitWriter(stepWait, maxPauseDuration)`:
+  * Returns `STOP` if terminal.
+  * Returns `PAUSE_EXPIRED` if paused longer than `maxPauseDuration` → calls `end()`.
+  * Returns `HEARTBEAT` to emit keep-alive comment without dropping data.
+  * Returns `ACTIVE` to poll the channel.
+* Polls `pending` first, then `channel.poll(stepWait)`.
+  * If woken by `channel.wakeup()` during `pause()`, skips heartbeat and loops immediately to flush `PAUSED` state frame.
+* Pattern-matches the sealed `StreamItem<E>`:
+  * `Stop` → exit cleanly.
+  * `Data` / `Done` / `Failed` while paused → save to `pending` so exact order is preserved on resume.
+  * `Done` → mark `sourceFinished = true`, `outcome = COMPLETED`, call `out.done()`, exit.
+  * `Failed` → mark `sourceFinished = true`, `outcome = FAILED`, call `out.failed()`, exit.
+  * `Data` → call `out.data(event)`, increment `consumed`, invoke `listener.consumed(seq)`, call `channel.ack()`.
+* In `finally`: marks `STOPPED`, stops channel (clears buffer), calls `closeOutputOnce()`, runs `invokeCancelOnce()` if `!sourceFinished`, and calls `releaseThread()`.
 
 ---
 
@@ -228,6 +262,27 @@ stateDiagram-v2
     PAUSED --> STOPPED: end() / maxPauseDuration / maxDuration
     STOPPED --> CLOSED: both virtual threads exited
     CLOSED --> [*]
+```
+
+```mermaid
+sequenceDiagram
+    participant App as Caller
+    participant SM as SessionStateMachine
+    participant Ch as DeliveryChannel
+    participant P as Producer Thread
+    participant W as Writer Thread
+
+    App->>SM: pause()
+    SM->>SM: state = PAUSED, record pausedAtNanos
+    SM->>Ch: wakeup() (woken = true)
+    Ch-->>W: exits poll() immediately
+    W->>W: flushes PAUSED state frame & saves in-flight item to pending
+    P->>SM: awaitProducerActive() (blocks, Source stays open)
+
+    App->>SM: resume()
+    SM->>SM: state = RESUMED, clear pausedAtNanos
+    W->>W: drains pending + queued items in FIFO order
+    P->>P: reads next item from Source where it left off
 ```
 
 ### Exact Pause / Resume Guarantee
@@ -260,28 +315,6 @@ stateDiagram-v2
 | **Zero-allocation admission rejection** | `StreamAdmissionControl.tryAcquire()` rejects before allocating any `DeliveryChannel`, `StreamingSession`, or virtual threads. |
 | **No deadlock on full buffer** | `StreamItem.Done` and `StreamItem.Failed` bypass the data capacity check in both channels. |
 | **No spurious wakeup hang** | `channel.wakeup()` uses an explicit `woken` flag reset on return/stop so `poll()` exits immediately when paused. |
-
----
-
-## Design Patterns & SOLID Principles
-
-| Pattern | Implementation |
-| --- | --- |
-| **Builder** | Pure Java 25 builders on `StreamRequest`, `StreamResult`, `ModeParameter`, `StreamingProperties`, `StrictConfig`, `BufferedConfig`, `Events`, `StreamingLoggingProperties`, `EmitterOutput` (zero Lombok) |
-| **Factory Method** | `StreamRequest.of(...)`, `StreamSources.lines(...)`, `StreamSources.of(Stream / Iterator)` |
-| **Abstract Factory** | `StreamingChannelFactory` with `StrictChannelFactory` and `BufferedChannelFactory`, resolved via `DeliveryFactoryProvider` |
-| **Singleton** | Spring singleton beans (`DeliveryFactoryProvider`, `StreamingEngine`, `StreamRegistry`, `Streamer`, `StreamingLifecycleManager`) + stateless singletons (`StrictChannelFactory.INSTANCE`, `BufferedChannelFactory.INSTANCE`, `StreamListener.NONE`, `StreamRequest.NO_OP_CANCEL`) |
-| **Strategy** | `DeliveryChannel<E>`, `StreamOutput<E>`, `StreamListener` |
-| **State Machine** | `SessionStateMachine` |
-| **Composite** | `CompositeStreamListener` |
-| **Facade** | `DefaultStreamer` |
-| **Decorator / Proxy (AOP)** | `StreamingAspect` in `sse-logging` |
-
-* **SRP:** Admission control, state transitions, backpressure channels, session execution, registry tracking, Spring auto-configuration, and AOP logging are isolated in dedicated classes.
-* **OCP:** Add new modes via `StreamingChannelFactory` or new observers via `StreamListener` without modifying `StreamingSession`.
-* **LSP:** `StrictDeliveryChannel` and `BufferedDeliveryChannel` strictly obey the `DeliveryChannel<E>` contract.
-* **ISP:** `Streamer` handles streaming, `StreamRegistry` handles lookup/control, `StreamOutput<E>` handles transport writes, `StreamListener` handles lifecycle observation.
-* **DIP:** `sse-core` depends on zero Spring, servlet, or AOP classes.
 
 ---
 
@@ -380,14 +413,8 @@ emitter.onTimeout(() -> {
 
 ---
 
-## Build & Testing
+## Example Application
 
-Requires **Java 25** and **Maven 3.9+**.
+See the standalone companion repository for an end-to-end Spring Boot demo covering sync/async endpoints, `STRICT` vs `BUFFERED` streaming, live `pause()` / `resume()` / `end()` controls, and client consumption:
 
-```bash
-mvn test
-```
-
-Full test coverage includes:
-* **`sse-core` (16 tests):** virtual-thread sync/async streaming, `STRICT` zero-prefetch lockstep verification, `STRICT` capacity `!= 1` rejection, `BUFFERED` terminal signal bypass on full queue, pause-before-start & exact-order resume, immediate `PAUSED` state push on idle source (`channel.wakeup()`), `maxPauseDuration` auto-stop, core-level `maxDuration` auto-stop, `shutdown()` + `awaitTermination()` drain, `StreamingFuture` detachment on completion, once-only `out.close()`/`onCancel` on pre-start `end()`, duplicate active `streamId` rejection without permit leak, Abstract Factory, and `CompositeStreamListener`.
-* **`sse-autoconfigure` (6 tests):** singleton bean registration, separate `sse.strict.*` / `sse.buffered.*` / `sse.events.*` binding, fail-fast rejection of `sse.strict.queue-capacity != 1`, `sse.enabled=false` backoff, and opt-in `LoggingAutoConfiguration` (disabled by default, intercepts fluent `streamSync(mode).stream(req)` and `@Streaming` when enabled).
+> **[server-side-events-example](https://github.com/pranit-bhangale/<example-repo>)**
