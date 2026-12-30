@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0"
-         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+<project xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xmlns="http://maven.apache.org/POM/4.0.0"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
@@ -10,14 +10,14 @@
     <packaging>pom</packaging>
 
     <name>Server-Sent Events SDK</name>
-    <description>Reusable Java 25 and Spring Boot 4.2.0 SSE SDK with virtual-thread sync and async streaming</description>
+    <description>Reusable Java 25 and Spring Boot 4.2.0 SSE SDK with virtual-thread sync and async streaming
+    </description>
 
     <modules>
         <module>sse-core</module>
         <module>sse-autoconfigure</module>
         <module>sse-logging</module>
         <module>sse-spring-boot-starter</module>
-        <module>sse-example</module>
     </modules>
 
     <properties>

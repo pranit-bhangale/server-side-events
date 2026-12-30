@@ -25,6 +25,9 @@ public interface StreamListener {
     default void resumed() {
     }
 
+    default void stopped() {
+    }
+
     default void closed(Outcome outcome, long produced, long consumed) {
     }
 }

@@ -1,1 +1,2 @@
-org.github.sse.autoconfigure.config.SseAutoConfiguration
+org.github.sse.autoconfigure.configuration.StreamingAutoConfiguration
+org.github.sse.autoconfigure.configuration.LoggingAutoConfiguration
